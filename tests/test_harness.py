@@ -69,3 +69,10 @@ class TestHarness(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RunnerSelectionTests(unittest.TestCase):
+    def test_unknown_only_prefix_is_an_error_not_a_pass(self):
+        from harness.runner import main
+        self.assertEqual(
+            main(["--target", "fake-secure", "--only", "PG-NOPE"]), 2)

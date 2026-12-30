@@ -2,7 +2,7 @@
 
 Covers all 29 P0 and 17 P1 cases (46 total) in
 `test-matrix.md`. The gateway itself is not built
-yet (Payments, Gateway & Blockchain Projects thread), so the harness is
+yet, so the harness is
 black-box and stack-agnostic: it is validated today against reference
 fakes, and plugs into the real sandbox API through one adapter when that
 API exists. Python 3 stdlib only — no paid services, no dependencies.

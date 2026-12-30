@@ -90,6 +90,10 @@ def main(argv=None) -> int:
         return 2
 
     results = run(adapter, only=args.only, suite=args.suite)
+    if not results:
+        print(f"harness error: no scenarios matched --only {args.only!r} "
+              f"in suite {args.suite!r}", file=sys.stderr)
+        return 2
     for r in results:
         print(f"{'PASS' if r['passed'] else 'FAIL'}  {r['id']}  {r['title']}")
         for ev in r["evidence"]:
@@ -97,7 +101,7 @@ def main(argv=None) -> int:
         if r["error"]:
             print(f"      ERROR {r['error']}")
     passed = sum(1 for r in results if r["passed"])
-    print(f"\n{passed}/{len(results)} {args.suite.upper()} passed ({args.target})")
+    print(f"\n{passed}/{len(results)} passed ({args.target}, suite {args.suite})")
 
     if args.json_out:
         with open(args.json_out, "w") as f:

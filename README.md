@@ -90,3 +90,5 @@ with the gateway and asserts rejection; the harness never requests it.
 ## Citation
 
 See [`CITATION.cff`](CITATION.cff).
+
+MIT — see `LICENSE`.
