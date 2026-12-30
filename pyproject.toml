@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "payment-gateway-security-harness"
+version = "0.1.0"
+description = "Black-box security test harness for payment gateway sandbox builds, with a ledger-invariant oracle."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [
+    { name = "Ahmed Khubaib" },
+]
+keywords = ["payment-gateway", "security-testing", "fraud", "idempotency", "webhooks"]
+classifiers = [
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Security",
+    "Topic :: Software Development :: Testing",
+]
+dependencies = []
+
+[project.scripts]
+payment-gateway-security-harness = "harness.runner:main"
+
+# Flat layout: the importable package is harness/ at the repository root.
+# Listed explicitly so tests/ and docs/ are never picked up as packages.
+[tool.setuptools]
+packages = ["harness"]

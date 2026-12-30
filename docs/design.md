@@ -38,7 +38,7 @@ security outcomes, not one implementation choice.
   unscoped keys, check-then-act races, stored PAN/CVV, unchained audit log…) → **0/46 pass, exit 1**. A harness
   that passes a vulnerable target is testing nothing; this one is proven
   to catch the exploits it claims to test.
-- `tests/test_harness.py`: 7 unit tests locking in the above, the safety
+- `tests/test_harness.py`: 8 unit tests locking in the above, the safety
   guard, and invariant detection.
 
 ## Fixtures (seeded per test, isolated namespace)

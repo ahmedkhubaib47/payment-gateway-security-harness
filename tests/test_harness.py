@@ -1,10 +1,6 @@
 """Self-validation: suite passes secure fake, catches vulnerable fake,
 safety guard refuses live targets/keys, invariants detect corruption."""
-import sys
 import unittest
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from harness.adapter import HttpAdapter, assert_safe_target
 from harness.fake import secure_fake, vulnerable_fake
