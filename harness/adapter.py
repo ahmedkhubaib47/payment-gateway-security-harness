@@ -132,6 +132,13 @@ class HttpAdapter:
         "server_headers": ("GET", "/sandbox/headers"),
         "dependency_manifest": ("GET", "/sandbox/dependencies"),
         "client_bundle": ("GET", "/sandbox/client-bundle"),
+        "set_processor_outage": ("POST", "/sandbox/processor-outage"),
+        "set_clock_offset": ("POST", "/sandbox/clock-offset"),
+        "reconcile": ("GET", "/sandbox/reconcile"),
+        "run_settlement": ("POST", "/settlements/run"),
+        "import_settlement": ("POST", "/settlements/import"),
+        "split_payment": ("POST", "/payments/split-quote"),
+        "price_quote": ("POST", "/payments/price-quote"),
     }
 
     def __init__(self, base_url: str, actor_keys: dict[str, str],
@@ -316,3 +323,29 @@ class HttpAdapter:
 
     def client_bundle(self):
         return self._call("client_bundle").body.get("bundle", "")
+
+    # -- P2 surface ------------------------------------------------------
+    def set_processor_outage(self, on):
+        return self._call("set_processor_outage", payload={"on": on})
+
+    def set_clock_offset(self, seconds):
+        return self._call("set_clock_offset", payload={"seconds": seconds})
+
+    def reconcile(self, actor):
+        return self._call("reconcile", actor)
+
+    def run_settlement(self, actor, batch_id):
+        return self._call("run_settlement", actor, {"batch_id": batch_id})
+
+    def import_settlement(self, actor, records):
+        return self._call("import_settlement", actor, {"records": records})
+
+    def split_payment(self, actor, total, weights):
+        return self._call("split_payment", actor,
+                          {"total": total, "weights": weights})
+
+    def price_quote(self, actor, amount, fee_bps, tax_bps, fx_num, fx_den):
+        return self._call("price_quote", actor,
+                          {"amount": amount, "fee_bps": fee_bps,
+                           "tax_bps": tax_bps, "fx_num": fx_num,
+                           "fx_den": fx_den})

@@ -3,8 +3,8 @@
 **Author:** Ahmed Khubaib
 
 A black-box security test harness for payment gateway sandbox builds.
-It runs 46 attack scenarios — 29 P0 money-moving cases and 17 P1
-fraud/API/client/data/admin/infra cases — against a gateway through a
+It runs 51 attack scenarios — 29 P0 money-moving cases, 17 P1
+fraud/API/client/data/admin/infra cases, and 5 P2 resilience cases — against a gateway through a
 small adapter interface, and checks a ledger-invariant oracle after
 every scenario. A scenario passes only if the attack is blocked or
 neutralized **and** the ledger still balances.
@@ -43,7 +43,7 @@ PASS  PG-AMT-01  Amount tampering
 PASS  PG-AMT-02  Invalid/overflow amounts
       invalid amounts -> [(-100, 422), (0, 422), (10.5, 422), ('10000', 422), (9223372036854775808, 422), (None, 422), (True, 422)]
 ...
-46/46 passed (fake-secure, suite all)
+51/51 passed (fake-secure, suite all)
 
 $ python3 -m harness.runner --target fake-vulnerable
 FAIL  PG-AMT-01  Amount tampering
@@ -51,7 +51,7 @@ FAIL  PG-AMT-01  Amount tampering
 FAIL  PG-AMT-02  Invalid/overflow amounts
       invalid amounts -> [(-100, 201), (0, 201), (10.5, 201), ('10000', 422), (9223372036854775808, 201), (None, 422), (True, 422)]
 ...
-0/46 passed (fake-vulnerable, suite all)
+0/51 passed (fake-vulnerable, suite all)
 ```
 
 To install the package and run it from outside the checkout:
@@ -66,6 +66,7 @@ payment-gateway-security-harness --target fake-secure
 ```text
 harness/scenarios.py      29 P0 scenarios
 harness/scenarios_p1.py   17 P1 scenarios
+harness/scenarios_p2.py   5 P2 resilience scenarios
         |  scenarios call only the adapter interface, never HTTP directly
 harness/adapter.py        adapter contract + HttpAdapter (sandbox REST)
 harness/fake.py           in-memory reference gateways (secure / vulnerable)
@@ -93,13 +94,13 @@ passes only if the attack is blocked **and** the ledger still balances
 (debits = credits, captured ≤ authorized, refunded ≤ captured, one
 idempotency key → at most one payment).
 
-## Results (reference targets, 2026-12-27)
+## Results (reference targets, 2026-12-27; P2 added 2027-01-01)
 
 | Target | Result |
 |---|---|
-| Secure reference gateway (all protections on) | **46/46 pass** |
-| Vulnerable reference gateway (protections off) | **0/46 pass** — every exploit caught |
-| Harness self-tests | 8/8 pass |
+| Secure reference gateway (all protections on) | **51/51 pass** |
+| Vulnerable reference gateway (protections off) | **0/51 pass** — every exploit caught |
+| Harness self-tests | 9/9 pass |
 
 The vulnerable-target run is the point: a harness that passes a
 vulnerable gateway is testing nothing. Full per-test evidence is in
@@ -123,6 +124,11 @@ What these numbers do and do not establish is spelled out under
   secrets, open redirect, PAN/CVV persistence, PII exposure, audit-log
   tampering, admin privilege escalation, security headers, dependency
   manifest hygiene.
+- **P2 (resilience, nightly/pre-release):** processor outage mid-flow
+  with reconciliation, duplicate settlement and batch re-runs, clock
+  skew and authorization-expiry boundaries, fee/tax/FX/split rounding
+  (204 split cases, exact-sum oracle), load burst with rate-limit
+  shedding and money-endpoint survival.
 
 Full matrix with expected secure behavior per case:
 [`docs/test-matrix.md`](docs/test-matrix.md).
@@ -185,10 +191,10 @@ with the gateway and asserts rejection; the harness never requests it.
   been exercised through the in-memory reference gateways. Endpoint
   shapes, auth headers, reset/snapshot oracles, and processor fault
   modes all remain to be confirmed against an actual sandbox API.
-- **46/46 is a self-consistency result, not independent validation.**
+- **51/51 is a self-consistency result, not independent validation.**
   The secure reference gateway was written to implement the behavior
   the scenarios expect, so passing it shows the scenarios and the
-  reference agree. The 0/46 vulnerable run shows each scenario detects
+  reference agree. The 0/51 vulnerable run shows each scenario detects
   its deliberately disabled protection. Neither number says anything
   about a real gateway's security, and no external party has run or
   reviewed this suite.

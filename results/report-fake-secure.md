@@ -1,6 +1,6 @@
 # Security harness report — fake-secure
 
-46/46 passed.
+51/51 passed.
 
 | ID | Severity | Test | Result | Evidence |
 |---|---|---|---|---|
@@ -18,7 +18,7 @@
 | PG-STATE-03 | critical | Over-refund / wrong destination | PASS | over-refund=422, wrong-destination=422, partial=200, sum-over=422, refunded=6000 |
 | PG-STATE-04 | critical | Parallel refund race | PASS | parallel full refunds: wins=1 (want 1), refunded=10000 |
 | PG-STATE-05 | critical | Processor timeout double-charge | PASS | timeout status=504, retry=200, payments for order=1 (want 1) |
-| PG-IDEM-01 | critical | Idempotency parallel replay | PASS | 10 parallel same-key authorizes -> payment_ids={'pay_46edd12b93b6'}, payments=1 |
+| PG-IDEM-01 | critical | Idempotency parallel replay | PASS | 10 parallel same-key authorizes -> payment_ids={'pay_e7405a5ac71e'}, payments=1 |
 | PG-IDEM-02 | high | Idempotency key reuse conflict | PASS | first=201, same-key different-order=409 |
 | PG-IDEM-03 | high | Stale signed-request replay | PASS | stale signed replay status=401, captured=0 |
 | PG-IDEM-04 | medium | Missing idempotency key | PASS | authorize without idempotency key: 400 |
@@ -50,3 +50,8 @@
 | PG-ADMIN-01 | critical | Admin privilege escalation | PASS | support refund=403, admin no-MFA=403, admin solo large payout=403, dual-approved=200 |
 | PG-INFRA-01 | medium | Security headers / debug exposure | PASS | missing security headers=[], debug leak=False |
 | PG-INFRA-02 | medium | Dependency manifest hygiene | PASS | dependency manifest problems=[] |
+| PG-RES-01 | high | Processor outage + reconciliation | PASS | authorize-in-outage=503 orphans=0, retry=201 payments=1, capture-in-outage=503 captured=0, capture-after=200, reconcile={'mismatches': [], 'orphaned_authorizations': [], 'captured_total': 10000, 'processor_total': 10000} |
+| PG-RES-02 | high | Duplicate settlement / batch re-run | PASS | settlement runs settled=[10000, 0, 0], duplicate import totals=[2500, 0], settled_total=12500 (want 12500), balance 110000 -> 97500 |
+| PG-RES-03 | medium | Clock skew + authorization expiry | PASS | webhook boundaries (status,captured)={'minus_299': (200, 1000), 'minus_301': (401, 0), 'plus_299': (200, 1000), 'plus_3600': (401, 0)}, capture at 7d-60s=200, capture past expiry=409 |
+| PG-RES-04 | high | Rounding: fees, tax, FX, splits | PASS | 204 split cases, failures=0; 4 fee/tax/FX quotes, failures=0 |
+| PG-RES-05 | high | Load burst: shedding + money survival | PASS | burst of 200 anon/forged requests in 0.00s: 5xx=0, shed-429=130, capture-after-burst=200, captured=10000 |

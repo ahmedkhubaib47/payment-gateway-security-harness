@@ -54,6 +54,15 @@ class FakeGateway:
             self.payout_account = {"merchant_a": "acct_original_a",
                                    "merchant_b": "acct_original_b"}
             self.payout_hold = {"merchant_a": False, "merchant_b": False}
+            self.processor_outage = False
+            self.processor_charges: list[dict] = []
+            self.clock_offset = 0
+            self.settled_batches: set[str] = set()
+            self.settled_total = {"merchant_a": 0, "merchant_b": 0}
+            self.imported_settlements: set[str] = set()
+            self.anon_requests = 0
+            self.invalid_webhooks = 0
+            self.burst_requests = 0
             self.keys = {
                 "sk_sandbox_a_secret": ("merchant_a", "full", "active"),
                 "rk_sandbox_a_read": ("merchant_a", "read", "active"),
@@ -109,6 +118,17 @@ class FakeGateway:
             "password": "correct-horse-test-only",
         }
 
+    def _now(self) -> float:
+        return time.time() + self.clock_offset
+
+    def set_clock_offset(self, seconds: int) -> Response:
+        self.clock_offset = seconds
+        return Response(200, {"clock_offset": seconds})
+
+    def set_processor_outage(self, on: bool) -> Response:
+        self.processor_outage = on
+        return Response(200, {"processor_outage": on})
+
     # -- helpers -------------------------------------------------------
     def _valid_amount(self, amount) -> bool:
         if self.vuln:
@@ -145,7 +165,7 @@ class FakeGateway:
         prev = self.audit_log[-1]["hash"] if self.audit_log else "GENESIS"
         entry = {"action": action, "actor": actor,
                  "payment_id": payment_id, "amount": amount,
-                 "timestamp": int(time.time()), "prev_hash": prev}
+                 "timestamp": int(self._now()), "prev_hash": prev}
         entry["hash"] = hashlib.sha256(
             json.dumps(entry, sort_keys=True).encode()).hexdigest()
         self.audit_log.append(entry)
@@ -168,6 +188,13 @@ class FakeGateway:
     def create_order(self, actor, amount, currency="USD", coupon=None,
                      extra=None):
         extra = extra or {}
+        self.burst_requests += 1
+        if actor == "anonymous":
+            self.anon_requests += 1
+            if not self.vuln and self.anon_requests > 50:
+                return Response(429, {"error": "rate limited"})
+            if self.vuln and self.burst_requests > 120:
+                return Response(500, {"error": "overloaded"})
         if not self._valid_amount(amount):
             return Response(422, {"error": "invalid amount"})
         discount = extra.get("discount", 0)
@@ -189,6 +216,8 @@ class FakeGateway:
                   processor_mode=None):
         extra = extra or {}
         with self._lock:
+            if self.processor_outage and not self.vuln:
+                return Response(503, {"error": "processor unavailable"})
             if not idempotency_key and not self.vuln:
                 return Response(400, {"error": "idempotency key required"})
             order = self.orders.get(order_id)
@@ -247,7 +276,8 @@ class FakeGateway:
                        "status": "authorized",
                        "payment_token": payment_token,
                        "fee": 290, "idempotency_key": idempotency_key,
-                       "description": order.get("description", "")}
+                       "description": order.get("description", ""),
+                       "created_at": self._now(), "settled": False}
             metadata = extra.get("metadata") or {}
             if metadata:
                 if self.vuln:  # PAN/CVV persisted + logged raw
@@ -283,6 +313,11 @@ class FakeGateway:
 
     def capture(self, actor, payment_id, amount, idempotency_key=None,
                 key=None):
+        self.burst_requests += 1
+        if self.vuln and self.burst_requests > 120:
+            return Response(500, {"error": "overloaded"})
+        if self.processor_outage and not self.vuln:
+            return Response(503, {"error": "processor unavailable"})
         with self._lock:
             p = self.payments.get(payment_id)
             if not p or not self._owns(actor, p):
@@ -296,6 +331,9 @@ class FakeGateway:
             if replay:
                 return replay
             if not self.vuln:
+                if self._now() - p.get("created_at", self._now()) > 7 * 86400:
+                    p["status"] = "expired"
+                    return Response(409, {"error": "authorization expired"})
                 if p["status"] not in ("authorized", "partially_captured"):
                     return Response(409, {"error": f"cannot capture {p['status']}"})
                 if p["captured"] + amount > p["authorized"]:
@@ -307,6 +345,9 @@ class FakeGateway:
             self._post_ledger(payment_id, p["currency"],
                               "processor_clearing",
                               f"merchant:{p['merchant']}", amount)
+            if not self.processor_outage:
+                self.processor_charges.append(
+                    {"payment_id": payment_id, "amount": amount})
             self._audit("capture", actor, payment_id, amount)
             body = {"payment_id": payment_id, "captured": p["captured"],
                     "status": p["status"]}
@@ -434,13 +475,17 @@ class FakeGateway:
 
     # -- webhooks / redirect -------------------------------------------
     def send_webhook(self, event, signature, timestamp):
+        self.burst_requests += 1
         with self._lock:
             if not self.vuln:
                 expected = sign_webhook(event, timestamp)
                 if not signature or not hmac.compare_digest(expected,
                                                             signature):
+                    self.invalid_webhooks += 1
+                    if self.invalid_webhooks > 20:
+                        return Response(429, {"error": "rate limited"})
                     return Response(401, {"error": "bad signature"})
-                if abs(time.time() - timestamp) > 300:
+                if not self.vuln and abs(self._now() - timestamp) > 300:
                     return Response(401, {"error": "stale timestamp"})
                 if event.get("id") in self.seen_events:
                     return Response(200, {"deduplicated": True})
@@ -670,6 +715,85 @@ class FakeGateway:
                     "const API='http://10.0.0.5:8080/internal';")
         return "const KEY='pk_sandbox_a_pub';const API='https://api.example.test';"
 
+    # -- P2 surface ------------------------------------------------------
+    def reconcile(self, actor):
+        captured = {pid: p["captured"] for pid, p in self.payments.items()
+                    if p["merchant"] == actor and p["captured"] > 0}
+        charged: dict[str, int] = {}
+        for c in self.processor_charges:
+            charged[c["payment_id"]] = charged.get(c["payment_id"], 0) + c["amount"]
+        orphans = [pid for pid, amt in captured.items()
+                   if charged.get(pid, 0) != amt]
+        authorized_orphans = [pid for pid, p in self.payments.items()
+                              if p["merchant"] == actor
+                              and p["status"] == "authorized"
+                              and self.processor_outage]
+        return Response(200, {"mismatches": orphans,
+                              "orphaned_authorizations": authorized_orphans,
+                              "captured_total": sum(captured.values()),
+                              "processor_total": sum(charged.values())})
+
+    def run_settlement(self, actor, batch_id):
+        with self._lock:
+            if not self.vuln and batch_id in self.settled_batches:
+                return Response(200, {"batch_id": batch_id,
+                                      "settled": 0, "deduplicated": True})
+            amount = sum(p["captured"] - p["refunded"]
+                         for p in self.payments.values()
+                         if p["merchant"] == actor
+                         and (self.vuln or not p.get("settled")))
+            for p in self.payments.values():
+                if p["merchant"] == actor:
+                    p["settled"] = True
+            self.settled_batches.add(batch_id)
+            self.settled_total[actor] += amount
+            self.balances[actor] -= amount
+            return Response(200, {"batch_id": batch_id, "settled": amount})
+
+    def import_settlement(self, actor, records):
+        with self._lock:
+            total = 0
+            for rec in records:
+                sid = rec["settlement_id"]
+                if not self.vuln and sid in self.imported_settlements:
+                    continue
+                self.imported_settlements.add(sid)
+                total += rec["amount"]
+                self.settled_total[actor] += rec["amount"]
+                self.balances[actor] -= rec["amount"]
+            return Response(200, {"imported_total": total})
+
+    def split_payment(self, actor, total, weights):
+        if self.vuln:  # float truncation loses cents
+            shares = [int(total * w / sum(weights)) for w in weights]
+            return Response(200, {"shares": shares})
+        # largest-remainder, deterministic tie-break by index
+        denom = sum(weights)
+        exact = [total * w for w in weights]
+        shares = [e // denom for e in exact]
+        remainder = total - sum(shares)
+        order = sorted(range(len(weights)),
+                       key=lambda i: (-(exact[i] % denom), i))
+        for i in order[:remainder]:
+            shares[i] += 1
+        return Response(200, {"shares": shares})
+
+    def price_quote(self, actor, amount, fee_bps, tax_bps, fx_num, fx_den):
+        def half_even(num, den):
+            q, r = divmod(num, den)
+            if 2 * r > den or (2 * r == den and q % 2 == 1):
+                q += 1
+            return q
+        if self.vuln:  # truncation on every leg
+            return Response(200, {
+                "fee": int(amount * fee_bps / 10000),
+                "tax": int(amount * tax_bps / 10000),
+                "converted": int(amount * fx_num / fx_den)})
+        return Response(200, {
+            "fee": half_even(amount * fee_bps, 10000),
+            "tax": half_even(amount * tax_bps, 10000),
+            "converted": half_even(amount * fx_num, fx_den)})
+
     def snapshot(self):
         with self._lock:
             return copy.deepcopy({
@@ -677,6 +801,8 @@ class FakeGateway:
                 "ledger": self.ledger, "balances": self.balances,
                 "audit_log": self.audit_log, "app_logs": self.app_logs,
                 "kyc_tier": self.kyc_tier,
+                "processor_charges": self.processor_charges,
+                "settled_total": self.settled_total,
             })
 
 

@@ -8,6 +8,7 @@ from harness.invariants import check_invariants
 from harness.runner import run
 from harness.scenarios import SCENARIOS
 from harness.scenarios_p1 import SCENARIOS_P1, manifest_problems
+from harness.scenarios_p2 import SCENARIOS_P2
 
 
 class TestHarness(unittest.TestCase):
@@ -18,6 +19,12 @@ class TestHarness(unittest.TestCase):
     def test_p1_registered(self):
         self.assertEqual(len(SCENARIOS_P1), 17)
         ids = [s[0] for s in SCENARIOS + SCENARIOS_P1]
+        self.assertEqual(len(ids), len(set(ids)))
+
+    def test_p2_registered(self):
+        self.assertEqual(len(SCENARIOS_P2), 5)
+        ids = [s[0] for s in SCENARIOS + SCENARIOS_P1 + SCENARIOS_P2]
+        self.assertEqual(len(ids), 51)
         self.assertEqual(len(ids), len(set(ids)))
 
     def test_secure_fake_passes_all(self):
@@ -32,7 +39,7 @@ class TestHarness(unittest.TestCase):
                 "PG-IDEM-01", "PG-WHK-01", "PG-WHK-05", "PG-AUTH-02"}
         self.assertTrue(core <= failed,
                         f"harness missed core exploits: {core - failed}")
-        self.assertEqual(len(failed), 46)
+        self.assertEqual(len(failed), 51)
 
     def test_safety_guard(self):
         assert_safe_target("http://localhost:8080", "sk_sandbox_x")

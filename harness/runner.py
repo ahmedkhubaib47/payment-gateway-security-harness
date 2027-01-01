@@ -22,9 +22,10 @@ from .fake import secure_fake, vulnerable_fake
 from .invariants import check_invariants
 from .scenarios import SCENARIOS
 from .scenarios_p1 import SCENARIOS_P1
+from .scenarios_p2 import SCENARIOS_P2
 
-SUITES = {"p0": SCENARIOS, "p1": SCENARIOS_P1,
-          "all": SCENARIOS + SCENARIOS_P1}
+SUITES = {"p0": SCENARIOS, "p1": SCENARIOS_P1, "p2": SCENARIOS_P2,
+          "all": SCENARIOS + SCENARIOS_P1 + SCENARIOS_P2}
 
 
 def run(adapter, only: str | None = None, suite: str = "all") -> list[dict]:
@@ -70,7 +71,7 @@ def main(argv=None) -> int:
                     choices=["fake-secure", "fake-vulnerable", "http"])
     ap.add_argument("--config", help="JSON config for --target http")
     ap.add_argument("--only", help="ID prefix filter, e.g. PG-WHK")
-    ap.add_argument("--suite", choices=["p0", "p1", "all"], default="all")
+    ap.add_argument("--suite", choices=["p0", "p1", "p2", "all"], default="all")
     ap.add_argument("--json", dest="json_out")
     ap.add_argument("--md", dest="md_out")
     args = ap.parse_args(argv)

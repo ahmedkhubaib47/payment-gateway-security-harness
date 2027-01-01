@@ -1,6 +1,6 @@
 # P0+P1 Automated Test Harness — Design
 
-Covers all 29 P0 and 17 P1 cases (46 total) in
+Covers all 29 P0, 17 P1, and 5 P2 cases (51 total) in
 `test-matrix.md`. The gateway itself is not built
 yet, so the harness is
 black-box and stack-agnostic: it is validated today against reference
@@ -10,7 +10,7 @@ API exists. Python 3 stdlib only — no paid services, no dependencies.
 ## Architecture: three layers
 
 ```
-scenarios.py / scenarios_p1.py   46 attack scenarios (one per ID) + oracles
+scenarios.py / scenarios_p1.py / scenarios_p2.py   51 attack scenarios (one per ID) + oracles
      |  call only the adapter interface, never HTTP directly
 adapter.py     GatewayAdapter protocol
      |-- FakeGateway (fake.py)     in-memory reference target
@@ -32,10 +32,10 @@ security outcomes, not one implementation choice.
 
 ## Self-validation (why the harness can be trusted)
 
-- `fake-secure`: reference gateway with all protections on → **46/46 pass** (29 P0 + 17 P1).
+- `fake-secure`: reference gateway with all protections on → **51/51 pass** (29 P0 + 17 P1 + 5 P2).
 - `fake-vulnerable`: same gateway with protections off (client-trusted
   amounts, no ownership checks, no idempotency, unverified webhooks,
-  unscoped keys, check-then-act races, stored PAN/CVV, unchained audit log…) → **0/46 pass, exit 1**. A harness
+  unscoped keys, check-then-act races, stored PAN/CVV, unchained audit log…) → **0/51 pass, exit 1**. A harness
   that passes a vulnerable target is testing nothing; this one is proven
   to catch the exploits it claims to test.
 - `tests/test_harness.py`: 8 unit tests locking in the above, the safety
@@ -115,7 +115,8 @@ only `config.json` paths change — scenarios do not.
 | Data (PAN/CVV storage, PII exposure) | PG-DATA-01…02 | 2 |
 | Audit/admin | PG-LOG-01, PG-ADMIN-01 | 2 |
 | Infra (headers, dependency hygiene) | PG-INFRA-01…02 | 2 |
-| **Total** | | **46** |
+| Resilience (outage/reconciliation, duplicate settlement, clock skew/expiry, rounding, load burst) | PG-RES-01…05 | 5 |
+| **Total** | | **51** |
 
 ## Known limits (honest)
 
@@ -134,3 +135,10 @@ only `config.json` paths change — scenarios do not.
   non-persistence only where the oracle can see. Real DB/log inspection
   joins at integration.
 - Timing side-channels (signature comparison) remain untested — not faked.
+- RES-05 is a burst-shape check against the reference fake (shedding,
+  error shape, money-endpoint survival), not a load test. A real gateway
+  needs a staging load run with production-like limits before any
+  capacity claim.
+- P2 needs fault-injection surface in the sandbox: processor outage
+  toggle, clock offset, reconciliation report, settlement run/import.
+  Without it, RES-01/02/03 cannot run against a real build.
